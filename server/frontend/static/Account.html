@@ -1,0 +1,10 @@
+<div class="account">
+  {% if user.is_authenticated %}
+  <form method="post" action="/djangoapp/logout">
+    {% csrf_token %}<strong>{{ user.username }}</strong>
+    <button name="home" value="1">Logout</button>
+  </form>
+  {% else %}
+  <a href="/login">Login</a><a class="action" href="/register">Register</a>
+  {% endif %}
+</div>

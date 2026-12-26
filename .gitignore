@@ -127,3 +127,10 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local builds, credentials and assessment artifacts
+.local/
+node_modules/
+server/static/
+assessment_evidence/
+*.sqlite3*

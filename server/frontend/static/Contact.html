@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact Us | Cars Dealership</title>
+  <link rel="stylesheet" href="/static/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Main">
+    <a class="brand" href="/">Cars Dealership</a>
+    <a href="/">Home</a>
+    <a href="/dealers">Dealerships</a>
+    <a href="/about">About Us</a>
+    <a class="active" aria-current="page" href="/contact">Contact Us</a>
+    {% include "Account.html" %}
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <h1>Contact Us</h1>
+    <p>Need help with a review or a dealership listing? Include the dealer’s name and city in your message.</p>
+    <h2>Cars Dealership</h2>
+    <address>1200 Example Avenue, Suite 200<br>Topeka, KS 66603, USA</address>
+    <p>Telephone <a href="tel:+17855550142">+1 (785) 555-0142</a><br>
+    Email <a href="mailto:help@example.com">help@example.com</a></p>
+    <p>Monday to Friday, 9 am to 5 pm Central time</p>
+    <small>These contact details are for demonstration only.</small>
+  </div>
+  <img src="/static/car_dealership.jpg" alt="Dealership showroom">
+</section>
+</main>
+</body>
+</html>

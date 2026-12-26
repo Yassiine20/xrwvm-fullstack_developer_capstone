@@ -4,6 +4,7 @@ const Schema = mongoose.Schema;
 
 const dealerships = new Schema({
 	id: {
+    unique: true,
     type: Number,
     required: true,
 	},
@@ -11,6 +12,7 @@ const dealerships = new Schema({
     type: String,
     required: true
   },
+  st: String,
   state: {
     type: String,
     required: true

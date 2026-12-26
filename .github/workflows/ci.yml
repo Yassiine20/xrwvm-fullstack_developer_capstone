@@ -1,0 +1,65 @@
+name: Cars Dealership CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8.0
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            server/database/package-lock.json
+            server/frontend/package-lock.json
+      - name: Install dependencies
+        run: |
+          python -m pip install -r server/requirements.txt -r server/djangoapp/microservices/requirements.txt ruff
+          npm ci --prefix server/database
+          npm ci --prefix server/frontend
+      - name: Lint Python and JavaScript
+        run: |
+          ruff check server scripts
+          npm run lint --prefix server/database
+          npm run lint --prefix server/frontend
+      - name: Django and Flask tests
+        working-directory: server
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py test
+      - name: Node and MongoDB integration tests
+        run: npm test --prefix server/database
+      - name: Build React and collect static files
+        run: |
+          npm run build --prefix server/frontend
+          python server/manage.py collectstatic --noinput
+      - name: End-to-end API checks
+        run: |
+          python server/manage.py migrate
+          node server/database/app.js &
+          python server/djangoapp/microservices/app.py &
+          python server/manage.py runserver --noreload &
+          for url in http://127.0.0.1:3030/health http://127.0.0.1:5050/ http://127.0.0.1:8000/djangoapp/health; do
+            curl -fsS --retry 15 --retry-delay 2 --retry-connrefused "$url"
+          done
+          scripts/generate_assessment_evidence.sh

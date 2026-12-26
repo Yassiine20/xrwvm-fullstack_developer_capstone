@@ -1,104 +1,84 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const fs = require('fs');
-const  cors = require('cors')
-const app = express()
-const port = 3030;
-
-app.use(cors())
-app.use(require('body-parser').urlencoded({ extended: false }));
-
-const reviews_data = JSON.parse(fs.readFileSync("reviews.json", 'utf8'));
-const dealerships_data = JSON.parse(fs.readFileSync("dealerships.json", 'utf8'));
-
-mongoose.connect("mongodb://mongo_db:27017/",{'dbName':'dealershipsDB'});
-
-
 const Reviews = require('./review');
-
 const Dealerships = require('./dealership');
+const { reviews } = require('./data/reviews.json');
+const { dealerships } = require('./data/dealerships.json');
 
-try {
-  Reviews.deleteMany({}).then(()=>{
-    Reviews.insertMany(reviews_data['reviews']);
-  });
-  Dealerships.deleteMany({}).then(()=>{
-    Dealerships.insertMany(dealerships_data['dealerships']);
-  });
-  
-} catch (error) {
-  res.status(500).json({ error: 'Error fetching documents' });
+const app = express();
+app.use(express.json({ type: ['application/json', 'text/plain'], limit: '32kb' }));
+
+async function initialize(uri) {
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
+  for (const [Model, rows] of [[Dealerships, dealerships], [Reviews, reviews]]) {
+    await Model.init();
+    await Model.bulkWrite(rows.map(row => ({
+      updateOne: { filter: { id: row.id }, update: { $setOnInsert: row }, upsert: true }
+    })));
+  }
+  const last = await Reviews.findOne().sort({ id: -1 });
+  await mongoose.connection.collection('counters').updateOne(
+    { _id: 'reviews' }, { $max: { value: last.id } }, { upsert: true }
+  );
 }
 
-
-// Express route to home
-app.get('/', async (req, res) => {
-    res.send("Welcome to the Mongoose API")
+app.get('/', (req, res) => res.send('Welcome to the Mongoose API'));
+app.get('/health', async (req, res) => {
+  await mongoose.connection.db.command({ ping: 1 });
+  res.json({ status: 'ok' });
 });
-
-// Express route to fetch all reviews
-app.get('/fetchReviews', async (req, res) => {
-  try {
-    const documents = await Reviews.find();
-    res.json(documents);
-  } catch (error) {
-    res.status(500).json({ error: 'Error fetching documents' });
+app.param('id', (req, res, next, id) => {
+  if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    return res.status(400).json({ error: 'Invalid dealer ID' });
   }
+  next();
 });
-
-// Express route to fetch reviews by a particular dealer
+app.get('/fetchReviews', async (req, res) => res.json(await Reviews.find()));
 app.get('/fetchReviews/dealer/:id', async (req, res) => {
-  try {
-    const documents = await Reviews.find({dealership: req.params.id});
-    res.json(documents);
-  } catch (error) {
-    res.status(500).json({ error: 'Error fetching documents' });
-  }
+  res.json(await Reviews.find({ dealership: req.params.id }).sort({ id: -1 }));
 });
-
-// Express route to fetch all dealerships
-app.get('/fetchDealers', async (req, res) => {
-//Write your code here
-});
-
-// Express route to fetch Dealers by a particular state
+app.get('/fetchDealers', async (req, res) => res.json(await Dealerships.find().sort({ id: 1 })));
 app.get('/fetchDealers/:state', async (req, res) => {
-//Write your code here
+  const filter = req.params.state === 'All' ? {} : { state: req.params.state };
+  res.json(await Dealerships.find(filter).collation({ locale: 'en', strength: 2 }).sort({ id: 1 }));
 });
-
-// Express route to fetch dealer by a particular id
 app.get('/fetchDealer/:id', async (req, res) => {
-//Write your code here
+  res.json(await Dealerships.find({ id: req.params.id }));
 });
 
-//Express route to insert review
-app.post('/insert_review', express.raw({ type: '*/*' }), async (req, res) => {
-  data = JSON.parse(req.body);
-  const documents = await Reviews.find().sort( { id: -1 } )
-  let new_id = documents[0]['id']+1
-
-  const review = new Reviews({
-		"id": new_id,
-		"name": data['name'],
-		"dealership": data['dealership'],
-		"review": data['review'],
-		"purchase": data['purchase'],
-		"purchase_date": data['purchase_date'],
-		"car_make": data['car_make'],
-		"car_model": data['car_model'],
-		"car_year": data['car_year'],
-	});
-
-  try {
-    const savedReview = await review.save();
-    res.json(savedReview);
-  } catch (error) {
-		console.log(error);
-    res.status(500).json({ error: 'Error inserting review' });
+app.post('/insert_review', async (req, res) => {
+  const data = req.body;
+  if (!Number.isSafeInteger(Number(data?.dealership)) ||
+      !['name', 'review', 'car_make', 'car_model', 'purchase_date'].every(
+        key => typeof data[key] === 'string' && data[key].trim()
+      ) || data.review.length > 2000 || typeof data.purchase !== 'boolean' ||
+      !Number.isInteger(Number(data.car_year)) || data.car_year < 2015 || data.car_year > 2023) {
+    return res.status(400).json({ error: 'Invalid review' });
   }
+  if (!await Dealerships.exists({ id: Number(data.dealership) })) {
+    return res.status(404).json({ error: 'Unknown dealer' });
+  }
+  const counter = await mongoose.connection.collection('counters').findOneAndUpdate(
+    { _id: 'reviews' }, { $inc: { value: 1 } }, { returnDocument: 'after' }
+  );
+  const { name, dealership, review, purchase, purchase_date, car_make, car_model, car_year } = data;
+  res.status(201).json(await Reviews.create({
+    id: counter.value, name, dealership, review, purchase, purchase_date, car_make, car_model, car_year
+  }));
 });
 
-// Start the Express server
-app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
+app.use((error, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (error.status === 400 || error instanceof mongoose.Error.ValidationError) {
+    return res.status(400).json({ error: 'Invalid request' });
+  }
+  console.error(error.name);
+  res.status(503).json({ error: 'Database unavailable' });
 });
+
+if (require.main === module) {
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dealershipsDB';
+  const port = process.env.PORT || 3030;
+  initialize(uri).then(() => app.listen(port, () => console.log('Listening on', port)))
+    .catch(error => { console.error('Database startup failed', error.name); process.exit(1); });
+}
+module.exports = { app, initialize };
