@@ -1,0 +1,25 @@
+name: cars-dealership
+include:
+  - server/database/docker-compose.yml
+services:
+  sentiment:
+    build: server/djangoapp/microservices
+    ports:
+      - "127.0.0.1:${SENTIMENT_PORT:-5050}:5050"
+  web:
+    build: server
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set a random Django secret}
+      backend_url: http://api:3030
+      sentiment_analyzer_url: http://sentiment:5050
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    volumes:
+      - django_data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+      sentiment:
+        condition: service_healthy
+volumes:
+  django_data: {}

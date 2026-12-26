@@ -1,16 +1,10 @@
-FROM node:18.12.1-bullseye-slim
-
-RUN npm install -g npm@9.1.3
-
-ADD package.json .
-ADD app.js .
-ADD review.js .
-ADD dealership.js .
-ADD data/dealerships.json .
-ADD data/reviews.json .
-COPY . .
-RUN npm install
-
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY app.js dealership.js review.js ./
+COPY data data
+USER node
 EXPOSE 3030
-
-CMD [ "node", "app.js" ]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s CMD node -e "fetch('http://127.0.0.1:3030/health').then(r => process.exit(r.ok ? 0 : 1))"
+CMD ["node", "app.js"]

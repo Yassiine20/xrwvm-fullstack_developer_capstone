@@ -1,0 +1,4 @@
+ruff
+playwright
+Pillow
+kubernetes-validate

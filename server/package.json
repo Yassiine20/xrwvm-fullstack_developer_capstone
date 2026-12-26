@@ -1,11 +1,9 @@
 {
-  "name": "server",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "cars-dealership",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "author": "",
-  "license": "ISC"
+    "test": "npm test --prefix database",
+    "lint": "npm run lint --prefix database && npm run lint --prefix frontend",
+    "build": "npm run build --prefix frontend"
+  }
 }

@@ -41,6 +41,12 @@ jobs:
           ruff check server scripts
           npm run lint --prefix server/database
           npm run lint --prefix server/frontend
+      - name: Check deployment configuration
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          DJANGO_SECRET_KEY="$(openssl rand -hex 48)" docker compose config --quiet
+          python -m pip install kubernetes-validate
+          kubernetes-validate --strict k8s/deployment.yaml
       - name: Django and Flask tests
         working-directory: server
         run: |

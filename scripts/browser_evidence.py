@@ -116,6 +116,8 @@ def run():
     capture("dealer_id_reviews" if local else "deployed_dealer_detail")
     page.get_by_role("link", name="Post Review").click()
     review = "Fantastic services! My salesperson explained every fee on the invoice. I drove home in my Audi that afternoon."
+    if previous > 3:
+        review = "The team found a quiet route for my test drive and walked me through the warranty. Excellent service from start to finish."
     page.locator("#review").fill(review)
     page.locator('[name="car_make"]').select_option("Audi")
     page.locator('[name="car_model"]').select_option("A4")

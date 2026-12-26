@@ -1,0 +1,288 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cars-mongo-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cars-mongo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cars-mongo
+  template:
+    metadata:
+      labels:
+        app: cars-mongo
+    spec:
+      containers:
+      - name: mongo
+        image: mongo:8.0
+        ports:
+        - containerPort: 27017
+        readinessProbe:
+          tcpSocket:
+            port: 27017
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 27017
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: storage
+          mountPath: /data/db
+      volumes:
+      - name: storage
+        persistentVolumeClaim:
+          claimName: cars-mongo-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cars-mongo
+spec:
+  selector:
+    app: cars-mongo
+  ports:
+  - name: mongo
+    port: 27017
+    targetPort: 27017
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cars-mongo
+spec:
+  podSelector:
+    matchLabels:
+      app: cars-mongo
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: cars-api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cars-api
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cars-api
+  template:
+    metadata:
+      labels:
+        app: cars-api
+    spec:
+      containers:
+      - name: api
+        image: cars-api:local
+        ports:
+        - containerPort: 3030
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3030
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3030
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+        env:
+        - name: MONGODB_URI
+          value: mongodb://cars-mongo:27017/dealershipsDB
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cars-api
+spec:
+  selector:
+    app: cars-api
+  ports:
+  - name: http
+    port: 3030
+    targetPort: 3030
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cars-api
+spec:
+  podSelector:
+    matchLabels:
+      app: cars-api
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: cars-web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cars-sentiment
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cars-sentiment
+  template:
+    metadata:
+      labels:
+        app: cars-sentiment
+    spec:
+      containers:
+      - name: sentiment
+        image: cars-sentiment:local
+        ports:
+        - containerPort: 5050
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 5050
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 5050
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cars-sentiment
+spec:
+  selector:
+    app: cars-sentiment
+  ports:
+  - name: http
+    port: 5050
+    targetPort: 5050
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cars-sentiment
+spec:
+  podSelector:
+    matchLabels:
+      app: cars-sentiment
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: cars-web
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cars-web-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cars-web
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cars-web
+  template:
+    metadata:
+      labels:
+        app: cars-web
+    spec:
+      containers:
+      - name: web
+        image: cars-web:local
+        ports:
+        - containerPort: 8000
+        readinessProbe:
+          httpGet:
+            path: /djangoapp/health
+            port: 8000
+            httpHeaders:
+            - name: Host
+              value: localhost
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /djangoapp/health
+            port: 8000
+            httpHeaders:
+            - name: Host
+              value: localhost
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: storage
+          mountPath: /data
+        envFrom:
+        - secretRef:
+            name: cars-web-config
+        env:
+        - name: backend_url
+          value: http://cars-api:3030
+        - name: sentiment_analyzer_url
+          value: http://cars-sentiment:5050
+      volumes:
+      - name: storage
+        persistentVolumeClaim:
+          claimName: cars-web-data
+      securityContext:
+        fsGroup: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cars-web
+spec:
+  selector:
+    app: cars-web
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
