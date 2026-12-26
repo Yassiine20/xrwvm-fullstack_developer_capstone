@@ -11,6 +11,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     services:
       mongo:
@@ -52,13 +55,17 @@ jobs:
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
-          python manage.py test
+          python manage.py test 2>&1 | tee "$RUNNER_TEMP/django.log"
+          echo "::notice title=Django and Flask::$(grep -E '^(Ran [0-9]+ tests|OK$)' "$RUNNER_TEMP/django.log" | paste -sd ' ')"
       - name: Node and MongoDB integration tests
-        run: npm test --prefix server/database
+        run: |
+          npm test --prefix server/database -- --test-reporter=tap | tee "$RUNNER_TEMP/node.log"
+          echo "::notice title=Node and MongoDB::$(grep -E '^# (tests|pass|fail) ' "$RUNNER_TEMP/node.log" | paste -sd ' ')"
       - name: Build React and collect static files
         run: |
-          npm run build --prefix server/frontend
-          python server/manage.py collectstatic --noinput
+          npm run build --prefix server/frontend | tee "$RUNNER_TEMP/build.log"
+          python server/manage.py collectstatic --noinput | tee -a "$RUNNER_TEMP/build.log"
+          echo "::notice title=React and static assets::$(grep -E 'Compiled successfully|static files copied' "$RUNNER_TEMP/build.log" | paste -sd ' ')"
       - name: End-to-end API checks
         run: |
           python server/manage.py migrate
@@ -68,4 +75,5 @@ jobs:
           for url in http://127.0.0.1:3030/health http://127.0.0.1:5050/ http://127.0.0.1:8000/djangoapp/health; do
             curl -fsS --retry 15 --retry-delay 2 --retry-connrefused "$url"
           done
-          scripts/generate_assessment_evidence.sh
+          scripts/generate_assessment_evidence.sh | tee "$RUNNER_TEMP/api.log"
+          echo "::notice title=HTTP checks::$(grep -E '^200 ' "$RUNNER_TEMP/api.log" | paste -sd ' ')"

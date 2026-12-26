@@ -21,3 +21,7 @@ elif not user.is_superuser or not user.check_password(credentials["password"]):
     raise SystemExit("Existing root account differs. Its password was left unchanged.")
 ' < .local/root.json
 docker compose ps
+# Keep a development-server transcript if one was captured separately.
+if [[ ! -s assessment_evidence/django_server ]]; then
+  docker compose logs --no-color web > assessment_evidence/django_server
+fi

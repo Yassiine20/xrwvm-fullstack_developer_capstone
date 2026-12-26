@@ -61,6 +61,22 @@ def record(run_id):
         {key: job[key] for key in ["name", "html_url", "status", "conclusion", "steps"]}
         for job in jobs
     ]
+    for job, summary in zip(jobs, report["jobs"]):
+        check_id = int(job["check_run_url"].rsplit("/", 1)[-1])
+        annotations = f"/check-runs/{check_id}/annotations"
+        summary["annotations_url"] = api + annotations
+        summary["output"] = [
+            {key: item[key] for key in ("title", "message")}
+            for item in get(annotations)
+            if item["annotation_level"] == "notice"
+            and item["title"]
+            in {
+                "Django and Flask",
+                "Node and MongoDB",
+                "React and static assets",
+                "HTTP checks",
+            }
+        ]
     text = (
         f"GET {api}{path}\nGET {api}{path}/jobs\n" + json.dumps(report, indent=2) + "\n"
     )
